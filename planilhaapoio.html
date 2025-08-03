@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>📤 Planilha de Apoio Shopee</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f2f2f2;
+      padding: 0;
+      margin: 0;
+      display: flex;
+    }
+    .main-content {
+      flex: 1;
+      padding: 20px;
+      max-width: 70%;
+    }
+    .menu {
+      background-color: #333;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px;
+    }
+    .menu a {
+      color: white;
+      text-decoration: none;
+      font-weight: bold;
+      background-color: #555;
+      padding: 10px;
+      border-radius: 5px;
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-top: 20px;
+    }
+    .upload-area {
+      background: #fff;
+      border-radius: 10px;
+      padding: 20px;
+      margin: 20px 0;
+      box-shadow: 0 0 10px #ccc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    label {
+      width: 100%;
+      padding: 10px;
+      margin-top: 10px;
+      border-radius: 5px;
+      font-size: 15px;
+      cursor: pointer;
+      display: inline-block;
+      text-align: center;
+      background-color: #0077cc;
+      color: white;
+      border: none;
+    }
+    input[type="file"] {
+      display: none;
+    }
+    #contador, #status {
+      font-size: 18px;
+      font-weight: bold;
+      color: #333;
+      text-align: center;
+      margin-top: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      box-shadow: 0 0 10px #ccc;
+    }
+    th, td {
+      padding: 10px;
+      border: 1px solid #ddd;
+      text-align: left;
+    }
+    th {
+      background: #0077cc;
+      color: white;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    thead {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+    }
+    tbody {
+      display: block;
+      max-height: 400px;
+      overflow-y: auto;
+      width: 100%;
+    }
+    tbody tr {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+    }
+    .sidebar {
+      width: 30%;
+      max-width: 300px;
+      background: #fff;
+      padding: 20px;
+      border-left: 1px solid #ccc;
+      box-shadow: -2px 0 5px rgba(0, 0, 0, 0.05);
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .sidebar h3 {
+      margin-top: 0;
+      font-size: 16px;
+      color: #0077cc;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 5px;
+    }
+    .sidebar ul {
+      list-style: none;
+      padding: 0;
+      font-size: 14px;
+    }
+    .sidebar li {
+      padding: 4px 0;
+      border-bottom: 1px solid #eee;
+    }
+    .sidebar li span {
+      font-weight: bold;
+      color: #333;
+    }
+  </style>
+</head>
+<body>
+  <div class="main-content">
+    <div class="menu">
+      <a href="index.html?v=1">📝 Bipagem</a>
+      <a href="relatorio.html?v=1">📄 Relatório</a>
+      <a href="painel.html?v=1">📊 Painel</a>
+      <a href="validador.html?v=1">🧾 Validador</a>
+      <a href="planilhaapoio.html?v=1">📤 Apoio</a>
+    </div>
+
+    <h1>📤 Upload de Planilha de Apoio (com IA)</h1>
+
+    <div class="upload-area">
+      <label for="uploadApoio">📁 Escolher Planilha de Apoio</label>
+      <input type="file" id="uploadApoio" accept=".xlsx,.csv" />
+      <div id="contador">0 BRs processadas</div>
+      <div id="status">Aguardando upload...</div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>BR</th>
+          <th>CEP</th>
+          <th>Endereço</th>
+          <th>Motorista</th>
+          <th>Telefone</th>
+        </tr>
+      </thead>
+      <tbody id="corpoTabela"></tbody>
+    </table>
+  </div>
+
+  <div class="sidebar">
+    <h3>📊 BRs por Motorista</h3>
+    <ul id="motoristaContador"></ul>
+  </div>
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCry2u9hkIsARmZyDKqVr7Q5oQhFEJHf8I",
+      authDomain: "auditoriadeat.firebaseapp.com",
+      databaseURL: "https://auditoriadeat-default-rtdb.firebaseio.com",
+      projectId: "auditoriadeat",
+      storageBucket: "auditoriadeat.appspot.com",
+      messagingSenderId: "39876352514",
+      appId: "1:39876352514:web:b87a3a52f636fe1c19a51b"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const corpoTabela = document.getElementById("corpoTabela");
+    const contador = document.getElementById("contador");
+    const status = document.getElementById("status");
+    const motoristaContador = document.getElementById("motoristaContador");
+
+    function getDataLocalFormatada() {
+      const data = new Date();
+      data.setMinutes(data.getMinutes() - data.getTimezoneOffset());
+      return data.toISOString().split("T")[0];
+    }
+
+    document.getElementById("uploadApoio").addEventListener("change", function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      status.textContent = "Lendo planilha...";
+
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: "array" });
+          const sheet = workbook.Sheets[workbook.SheetNames[0]];
+          const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+
+          const headers = Object.keys(jsonData[0]);
+          const preview = {};
+          headers.forEach(h => preview[h] = jsonData.slice(0, 10).map(row => (row[h] || "") + ""));
+
+          // --------- LOG ENVIADO PARA IA ---------
+          console.log("Preview enviado para IA:", preview);
+
+          status.textContent = "Identificando campos via IA...";
+          const resp = await fetch("https://validador-gpt-api.onrender.com/mapear-gpt", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ preview })
+          });
+          const mapeamento = await resp.json();
+
+          // --------- LOG RESPOSTA DA IA ---------
+          console.log("Resposta recebida da IA:", mapeamento);
+
+          if (!mapeamento || !mapeamento.br || !mapeamento.cep || !mapeamento.endereco || !mapeamento.motorista || !mapeamento.telefone) {
+            status.textContent = "❌ Erro ao mapear campos via IA. Reveja sua planilha!";
+            return;
+          }
+
+          const mapa = {};
+          jsonData.forEach(linha => {
+            const br = (linha[mapeamento.br] || "").toString().trim().toUpperCase();
+            if (!br) return;
+            mapa[br] = {
+              cep: linha[mapeamento.cep] || "",
+              endereco: linha[mapeamento.endereco] || "",
+              nome: linha[mapeamento.motorista] || "",
+              telefone: linha[mapeamento.telefone] || ""
+            };
+          });
+
+          const agora = new Date();
+          mapa.meta = {
+            dataUpload: agora.toLocaleDateString(),
+            horaUpload: agora.toLocaleTimeString()
+          };
+          const hoje = getDataLocalFormatada();
+          await db.ref("apoioPorBR/" + hoje).set(mapa);
+          status.textContent = "✅ Apoio salvo no Firebase!";
+          renderizarTabelaApoio(mapa);
+        } catch (err) {
+          status.textContent = "❌ Erro na leitura/processamento: " + (err.message || err);
+          console.error("Erro completo:", err);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    function renderizarTabelaApoio(dados) {
+      corpoTabela.innerHTML = "";
+      motoristaContador.innerHTML = "";
+      let total = 0;
+      const countPorMotorista = {};
+
+      Object.entries(dados).forEach(([br, info]) => {
+        if (br === "meta") return;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${br}</td>
+          <td>${info.cep || ""}</td>
+          <td>${info.endereco || ""}</td>
+          <td>${info.nome || ""}</td>
+          <td>${info.telefone || ""}</td>
+        `;
+        corpoTabela.appendChild(tr);
+        total++;
+
+        const nome = (info.nome || "").trim();
+        if (nome) countPorMotorista[nome] = (countPorMotorista[nome] || 0) + 1;
+      });
+
+      contador.textContent = `${total} BRs processadas`;
+
+      const nomesOrdenados = Object.keys(countPorMotorista).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      nomesOrdenados.forEach(nome => {
+        const li = document.createElement("li");
+        li.innerHTML = `<span>${nome}</span>: ${countPorMotorista[nome]} BRs`;
+        motoristaContador.appendChild(li);
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      const hoje = getDataLocalFormatada();
+      const path = `apoioPorBR/${hoje}`;
+
+      try {
+        const snapshot = await db.ref(path).once("value");
+        if (snapshot.exists()) {
+          const dados = snapshot.val();
+          const dadosValidos = Object.fromEntries(
+            Object.entries(dados).filter(([key, value]) =>
+              key !== "meta" && value && typeof value === "object"
+            )
+          );
+          if (Object.keys(dadosValidos).length > 0) {
+            renderizarTabelaApoio(dadosValidos);
+            if (dados.meta) {
+              status.textContent = `Dados carregados do Firebase! Último upload: ${dados.meta.dataUpload} às ${dados.meta.horaUpload}`;
+            }
+          } else {
+            status.textContent = "ℹ️ Nenhum dado válido encontrado para hoje.";
+          }
+        } else {
+          status.textContent = "ℹ️ Nenhum dado encontrado para hoje.";
+        }
+      } catch (e) {
+        status.textContent = "❌ Erro ao buscar dados online.";
+      }
+    });
+  </script>
+</body>
+</html>
+
+

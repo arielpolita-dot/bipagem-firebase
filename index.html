@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Sistema de Bipagem Online</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0077cc">
+  <link rel="icon" href="icon-192.png">
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f2f2f2;
+      padding: 20px;
+      margin: 0;
+    }
+    .menu {
+      background-color: #333;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px;
+    }
+    .menu a {
+      color: white;
+      text-decoration: none;
+      font-weight: bold;
+      padding: 8px 12px;
+      border-radius: 4px;
+      background-color: #444;
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+    }
+    input {
+      padding: 12px;
+      font-size: 16px;
+      margin: 5px 0;
+      width: 100%;
+    }
+    #status {
+      font-weight: bold;
+      margin-top: 10px;
+      padding: 8px;
+      border-radius: 6px;
+    }
+    #status.ok { background-color: #d1ffd1; color: green; }
+    #status.error { background-color: #ffd1d1; color: red; }
+    #bips {
+      margin-top: 20px;
+      background: #fff;
+      padding: 10px;
+      border-radius: 8px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .bipagem {
+      margin: 6px 0;
+      font-size: 0.95rem;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 5px;
+    }
+    #contador-dia {
+      font-size: 48px;
+      font-weight: bold;
+      color: red;
+      text-align: center;
+    }
+    button {
+      margin-top: 15px;
+      padding: 10px 16px;
+      font-size: 16px;
+      border: none;
+      border-radius: 6px;
+      background-color: #0077cc;
+      color: white;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="menu">
+    <a href="index.html?v=1">📝 Bipagem</a>
+    <a href="relatorio.html?v=1">📄 Relatório</a>
+    <a href="painel.html?v=1">📊 Painel</a>
+    <a href="validador.html?v=1">🧾 Validador</a>
+    <a href="planilhaapoio.html?v=1">📤 Apoio</a>
+  </div>
+
+  <h1>📦 Sistema de Bipagem Online</h1>
+  <input type="text" id="conferente" placeholder="👤 Nome do conferente">
+  <input type="text" id="codigo" placeholder="📲 Bipe o código BR" autofocus>
+  <div id="status"></div>
+
+  <div style="margin-top: 20px;">
+    <h3>📊 Bipagens do dia:</h3>
+    <div id="contador-dia">0</div>
+  </div>
+
+  <h3>Bipagens recentes:</h3>
+  <div id="bips"></div>
+
+  <button onclick="exportarParaExcel()">📥 Exportar Excel</button>
+
+  <audio id="sucesso" src="success.mp3"></audio>
+  <audio id="erro" src="error.mp3"></audio>
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCry2u9hkIsARmZyDKqVr7Q5oQhFEJHf8I",
+      authDomain: "auditoriadeat.firebaseapp.com",
+      databaseURL: "https://auditoriadeat-default-rtdb.firebaseio.com",
+      projectId: "auditoriadeat",
+      storageBucket: "auditoriadeat.appspot.com",
+      messagingSenderId: "39876352514",
+      appId: "1:39876352514:web:b87a3a52f636fe1c19a51b"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const conferenteInput = document.getElementById("conferente");
+    const codigoInput = document.getElementById("codigo");
+    const statusDiv = document.getElementById("status");
+    const bipsDiv = document.getElementById("bips");
+    const contadorDiv = document.getElementById("contador-dia");
+    const somErro = document.getElementById("erro");
+    const somSucesso = document.getElementById("sucesso");
+
+    let registros = [];
+
+    function salvarConferenteLocal(nome) {
+      localStorage.setItem("conferente", nome);
+    }
+
+    function carregarConferenteLocal() {
+      const nome = localStorage.getItem("conferente");
+      if (nome) {
+        conferenteInput.value = nome;
+        atualizarListaBips(nome);
+      }
+    }
+
+    function buscarBRnoFirebase(br) {
+      const hoje = new Date().toISOString().split("T")[0];
+      return db.ref(`planilhasShopee/${hoje}`).once("value").then(snapshot => {
+        const dados = snapshot.val();
+        if (!dados) return null;
+        for (const key in dados) {
+          if (dados[key].codigo?.toUpperCase() === br.toUpperCase() || dados[key].br?.toUpperCase() === br.toUpperCase()) {
+            return dados[key];
+          }
+        }
+        return null;
+      });
+    }
+
+    async function atualizarListaBips(nome) {
+      const hoje = new Date().toISOString().split("T")[0];
+      const snapshot = await db.ref("bipagens").once("value");
+
+      registros = [];
+      bipsDiv.innerHTML = "";
+
+      snapshot.forEach(child => {
+        const val = child.val();
+        if (val.conferente?.toLowerCase() === nome.toLowerCase() && val.dataDia === hoje) {
+          registros.push(val);
+          const data = new Date(val.dataHora);
+          const p = document.createElement("div");
+          p.className = "bipagem";
+          p.innerHTML = `
+            <strong>${val.conferente}</strong> - ${data.toLocaleDateString("pt-BR")} ${data.toLocaleTimeString("pt-BR")} -
+            ${val.codigo}<br>
+            <small>
+              🆔 AT: ${val.taskId || '---'}<br>
+              📌 ${val.cluster || '---'} | 🏙️ ${val.cidade || '---'} | Bairro: ${val.bairro || '---'} | Endereço: ${val.endereco || '---'}<br>
+              👨‍✈️ Motorista: ${val.driverName || '---'} | Telefone: ${val.telefone || '---'}
+            </small>
+          `;
+          bipsDiv.prepend(p);
+        }
+      });
+
+      contadorDiv.textContent = registros.length;
+    }
+
+    async function registrarBipagem() {
+      const conferente = conferenteInput.value.trim().toLowerCase();
+      const codigo = codigoInput.value.trim().toUpperCase();
+      const dataHora = new Date().toISOString();
+      const dataDia = dataHora.slice(0, 10);
+
+      if (!conferente || !codigo.startsWith("BR")) {
+        statusDiv.textContent = "❌ Dados incompletos.";
+        statusDiv.className = "error";
+        somErro.play();
+        return;
+      }
+
+      salvarConferenteLocal(conferente);
+
+      const duplicados = await db.ref("bipagens").orderByChild("codigo").equalTo(codigo).once("value");
+      let jaBipado = false;
+      duplicados.forEach(child => {
+        const val = child.val();
+        if (val.conferente === conferente && val.dataDia === dataDia) {
+          jaBipado = true;
+        }
+      });
+
+      if (jaBipado) {
+        statusDiv.textContent = "❌ Código já bipado hoje.";
+        statusDiv.className = "error";
+        somErro.play();
+        codigoInput.value = "";
+        return;
+      }
+
+      const dados = await buscarBRnoFirebase(codigo);
+      console.log("🔥 Dados encontrados para a BR:", dados);
+      const novoRegistro = {
+        conferente,
+        codigo,
+        cidade: dados?.cidade || dados?.Cidade || "---",
+        cluster: dados?.cluster || dados?.Cluster || "---",
+        bairro: dados?.bairro || dados?.Bairro || "---",
+        endereco: dados?.endereco || dados?.Endereço || "---",
+        telefone: dados?.telefone || dados?.Telefone || "---",
+        taskId: dados?.taskId || dados?.["Task ID"] || "---",
+        driverName: dados?.driverName || dados?.["Driver Name"] || dados?.driver || dados?.motorista || "---",
+        dataHora,
+        dataDia
+      };
+
+      await db.ref("bipagens").push(novoRegistro);
+
+      statusDiv.textContent = dados ? "✅ Bipagem registrada!" : "⚠️ BR não encontrada, gravado registro básico.";
+      statusDiv.className = "ok";
+      somSucesso.play();
+      codigoInput.value = "";
+
+      await atualizarListaBips(conferente);
+    }
+
+    codigoInput.addEventListener("keyup", e => {
+      if (e.key === "Enter") registrarBipagem();
+    });
+
+    conferenteInput.addEventListener("keyup", e => {
+      if (e.key === "Enter") {
+        const nome = conferenteInput.value.trim().toLowerCase();
+        if (nome) atualizarListaBips(nome);
+      }
+    });
+
+    function exportarParaExcel() {
+      if (registros.length === 0) {
+        alert("Nenhuma bipagem para exportar.");
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.json_to_sheet(registros);
+      XLSX.utils.book_append_sheet(wb, ws, "Bipagens");
+      XLSX.writeFile(wb, "bipagens_" + new Date().toISOString().slice(0,10) + ".xlsx");
+    }
+
+    window.addEventListener("load", () => {
+      carregarConferenteLocal();
+      somSucesso.play().catch(()=>{});
+      somErro.play().catch(()=>{});
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./service-worker.js')
+        .then(reg => console.log('✅ Service Worker registrado'))
+        .catch(err => console.error('❌ Erro ao registrar o Service Worker', err));
+    }
+  </script>
+</body>
+</html>

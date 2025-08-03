@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Importar para Firebase</title>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+</head>
+<body>
+  <h2>Importar clusters e cidades para Firebase</h2>
+  <button onclick="importar()">🚀 Importar Agora</button>
+  <p id="status"></p>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCry2u9hkIsARmZyDKqVr7Q5oQhFEJHf8I",
+      authDomain: "auditoriadeat.firebaseapp.com",
+      databaseURL: "https://auditoriadeat-default-rtdb.firebaseio.com",
+      projectId: "auditoriadeat",
+      storageBucket: "auditoriadeat.appspot.com",
+      messagingSenderId: "39876352514",
+      appId: "1:39876352514:web:b87a3a52f636fe1c19a51b"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const dados = [
+      { "cluster": "ALB_J_01", "cidade": "Albertina" },
+      { "cluster": "BOM_B_06", "cidade": "Bom Repouso" },
+      { "cluster": "BOR_B_01", "cidade": "Borda Da Mata" },
+      { "cluster": "BOR_B_02", "cidade": "Borda Da Mata" },
+      { "cluster": "BOR_B_03", "cidade": "Borda Da Mata" },
+      { "cluster": "BUE_B_01", "cidade": "Bueno Brando" },
+      { "cluster": "CAM_C_01", "cidade": "Campinas" },
+      { "cluster": "CAM_C_02", "cidade": "Campinas" },
+      { "cluster": "CAM_C_03", "cidade": "Campinas" },
+      { "cluster": "CAM_C_04", "cidade": "Campinas" },
+      { "cluster": "CAM_C_05", "cidade": "Campinas" },
+      { "cluster": "CAR_C_08", "cidade": "Apucarana" },
+      { "cluster": "CON_C_08", "cidade": "Conceigo Da Aparecida" },
+      { "cluster": "ESP_E_01", "cidade": "Boa Esperanca" },
+      { "cluster": "EST_E_01", "cidade": "Estancia" },
+      { "cluster": "EST_E_02", "cidade": "Estancia" },
+      { "cluster": "GON_G_01", "cidade": "Congonhal" },
+      { "cluster": "HEL_H_01", "cidade": "Heliodora" },
+      { "cluster": "INC_I_01", "cidade": "Inconfidentes" },
+      { "cluster": "INC_I_03", "cidade": "Inconfidentes" },
+      { "cluster": "IPU_I_02", "cidade": "Ipuiena" },
+      { "cluster": "JAC_J_02", "cidade": "Jacutinga" },
+      { "cluster": "JAC_J_03", "cidade": "Jacutinga" },
+      { "cluster": "MUN_M_01", "cidade": "Munhoz" },
+      { "cluster": "NAT_N_01", "cidade": "Natercia" },
+      { "cluster": "OUR_O_01", "cidade": "Conceigeo Dos Ouros" },
+      { "cluster": "OUR_O_03", "cidade": "Conceigeo Dos Ouros" },
+      { "cluster": "PAR_P_01", "cidade": "Amparo" },
+      { "cluster": "PAR_P_02", "cidade": "Amparo" },
+      { "cluster": "PAR_P_03", "cidade": "Amparo" },
+      { "cluster": "PAR_P_04", "cidade": "Amparo" },
+      { "cluster": "PAR_P_05", "cidade": "Amparo" },
+      { "cluster": "SEN_S_01", "cidade": "Senador Amaral" },
+      { "cluster": "SEN_S_02", "cidade": "Senador Amaral" },
+      { "cluster": "TOC_T_01", "cidade": "Tocos Do Moji" },
+      { "cluster": "TOC_T_02", "cidade": "Tocos Do Moji" },
+      { "cluster": "TUR_T_03", "cidade": "Turvolandia" },
+      { "cluster": "CBJ_C_06", "cidade": "Córrego do Bom Jesus" },
+      { "cluster": "CDM_C_01", "cidade": "Itaim" },
+      { "cluster": "CDM_C_02", "cidade": "Itaim" },
+      { "cluster": "COU_C_03", "cidade": "Conceição dos Ouros" },
+      { "cluster": "CSL_C_06", "cidade": "Consolação" },
+      { "cluster": "PAL_A_01", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_02", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_03", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_04", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_05", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_06", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_07", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_08", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_09", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_10", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_11", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_12", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_13", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_14", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_15", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_16", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_17", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_18", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_19", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_20", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_21", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_22", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_23", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_24", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_25", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_26", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_27", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_28", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_29", "cidade": "Pouso Alegre" },
+      { "cluster": "PAL_A_50", "cidade": "Pouso Alegre" },
+      { "cluster": "SIL_S_04", "cidade": "Silvianópolis" },
+      { "cluster": "SJB_S_03", "cidade": "Senador José Bento" },
+      { "cluster": "SJM_S_8", "cidade": "São João da Mata" },
+      { "cluster": "SRS_S_10", "cidade": "Santa Rita do Sapucaí" },
+      { "cluster": "SRS_S_11", "cidade": "Santa Rita do Sapucaí" },
+      { "cluster": "SRS_S_12", "cidade": "Santa Rita do Sapucaí" },
+      { "cluster": "SRS_S_14", "cidade": "Santa Rita do Sapucaí" },
+      { "cluster": "SRS_S_15", "cidade": "Santa Rita do Sapucaí" },
+      { "cluster": "SSB_S_09", "cidade": "São Sebastião da Bela Vista" }
+    ];
+
+    function importar() {
+      firebase.database().ref("cadastroClusters").set(dados)
+        .then(() => {
+          document.getElementById("status").textContent = "✅ Dados importados com sucesso!";
+        })
+        .catch(err => {
+          document.getElementById("status").textContent = "❌ Erro ao importar.";
+          console.error(err);
+        });
+    }
+  </script>
+</body>
+</html>

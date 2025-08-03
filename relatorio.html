@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Relatório de Bipagens</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f8f8f8;
+      margin: 0;
+      padding: 0;
+    }
+
+    .menu {
+      background-color: #333;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+    }
+
+    .menu a {
+      color: white;
+      text-decoration: none;
+      font-weight: bold;
+      padding: 8px 16px;
+      border-radius: 4px;
+      background-color: #444;
+    }
+
+    .filtro-fixo {
+      position: sticky;
+      top: 52px;
+      background: #f8f8f8;
+      padding: 10px 0;
+      z-index: 999;
+      text-align: center;
+      border-bottom: 1px solid #ccc;
+    }
+
+    .filtro-fixo input,
+    .filtro-fixo button {
+      padding: 10px;
+      font-size: 16px;
+      margin: 5px;
+    }
+
+    h1 {
+      margin: 10px 0;
+    }
+
+    table {
+      width: 100%;
+      margin-top: 20px;
+      border-collapse: collapse;
+      background: white;
+    }
+
+    th, td {
+      border: 1px solid #ccc;
+      padding: 8px;
+      text-align: center;
+    }
+
+    thead th {
+      position: sticky;
+      top: 130px;
+      background: #fff;
+      z-index: 998;
+    }
+
+    #resultados {
+      margin-top: 20px;
+    }
+
+    @media (max-width: 600px) {
+      table {
+        font-size: 14px;
+      }
+
+      .filtro-fixo input,
+      .filtro-fixo button {
+        width: 100%;
+        box-sizing: border-box;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="menu">
+  <a href="index.html?v=1">📝 Bipagem</a>
+  <a href="relatorio.html?v=1">📄 Relatório</a>
+  <a href="painel.html?v=1">📊 Painel</a>
+  <a href="validador.html?v=1">🧾 Validador</a>
+  <a href="planilhaapoio.html?v=1">📤 Apoio</a>
+</div>
+
+
+<div class="filtro-fixo">
+  <h1>📄 Relatório de Bipagens</h1>
+  <input type="text" id="conferente" placeholder="Nome do conferente">
+  <input type="text" id="motorista" placeholder="Nome do motorista">
+  <input type="date" id="data">
+  <input type="text" id="codigoBR" placeholder="Código BR (total ou parcial)">
+  <button onclick="buscar()">🔍 Buscar</button>
+  <button onclick="exportarExcel()">⬇️ Exportar Excel</button>
+  <button onclick="window.print()">🖨️ Imprimir</button>
+</div>
+
+<div id="resultados">
+  <table id="tabela">
+    <thead>
+      <tr>
+        <th>Código</th>
+        <th>Data</th>
+        <th>Hora</th>
+        <th>Conferente</th>
+        <th>Cidade</th>
+        <th>Cluster</th>
+        <th>Bairro</th>
+        <th>Task ID</th>
+        <th>Motorista</th>
+      </tr>
+    </thead>
+    <tbody id="tabelaBody"></tbody>
+  </table>
+</div>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyCry2u9hkIsARmZyDKqVr7Q5oQhFEJHf8I",
+    authDomain: "auditoriadeat.firebaseapp.com",
+    databaseURL: "https://auditoriadeat-default-rtdb.firebaseio.com",
+    projectId: "auditoriadeat",
+    storageBucket: "auditoriadeat.appspot.com",
+    messagingSenderId: "39876352514",
+    appId: "1:39876352514:web:b87a3a52f636fe1c19a51b"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  let resultadosFiltrados = [];
+
+  function buscar() {
+    const conferenteInput = document.getElementById("conferente").value.trim().toLowerCase();
+    const motoristaInput = document.getElementById("motorista").value.trim().toLowerCase();
+    const dataInput = document.getElementById("data").value;
+    const codigoBR = document.getElementById("codigoBR").value.trim().toUpperCase();
+    const tabelaBody = document.getElementById("tabelaBody");
+    tabelaBody.innerHTML = "";
+    resultadosFiltrados = [];
+
+    db.ref("bipagens").once("value", (snapshot) => {
+      snapshot.forEach((itemSnap) => {
+        const val = itemSnap.val();
+        const conferente = val.conferente?.toLowerCase() || "";
+        const motorista = val.driverName?.toLowerCase() || ""; // ← chave correta
+        const dataRegistro = val.dataDia || converterParaISO(val.data);
+        const matchNome = conferenteInput ? conferente.includes(conferenteInput) : true;
+        const matchMotorista = motoristaInput ? motorista.includes(motoristaInput) : true;
+        const matchData = dataInput ? dataInput === dataRegistro : true;
+        const matchCodigo = codigoBR ? val.codigo?.includes(codigoBR) : true;
+
+        if (matchNome && matchData && matchCodigo && matchMotorista) {
+          resultadosFiltrados.push(val);
+        }
+      });
+
+      resultadosFiltrados.forEach(r => {
+        const linha = `<tr>
+          <td>${r.codigo || ""}</td>
+          <td>${r.dataDia || ""}</td>
+          <td>${formatarHora(r.dataHora)}</td>
+          <td>${r.conferente || ""}</td>
+          <td>${r.cidade || ""}</td>
+          <td>${r.cluster || ""}</td>
+          <td>${r.bairro || ""}</td>
+          <td>${r.taskId || ""}</td>
+          <td>${r.driverName || ""}</td>
+        </tr>`;
+        tabelaBody.innerHTML += linha;
+      });
+
+      if (resultadosFiltrados.length === 0) {
+        tabelaBody.innerHTML = `<tr><td colspan="9">Nenhum resultado encontrado</td></tr>`;
+      }
+    });
+  }
+
+  function formatarHora(dataHora) {
+    if (!dataHora) return "";
+    const data = new Date(dataHora);
+    return data.toLocaleTimeString("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    });
+  }
+
+  function converterParaISO(dataBR) {
+    if (!dataBR || !dataBR.includes("/")) return dataBR;
+    const partes = dataBR.split("/");
+    return `${partes[2]}-${partes[1].padStart(2, "0")}-${partes[0].padStart(2, "0")}`;
+  }
+
+  function exportarExcel() {
+    if (resultadosFiltrados.length === 0) {
+      alert("Nenhum dado para exportar.");
+      return;
+    }
+    const ws = XLSX.utils.json_to_sheet(resultadosFiltrados);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Relatório");
+    XLSX.writeFile(wb, `relatorio_bipagens.xlsx`);
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    ["conferente", "motorista", "data", "codigoBR"].forEach(id => {
+      const campo = document.getElementById(id);
+      campo.addEventListener("keypress", function (e) {
+        if (e.key === "Enter") buscar();
+      });
+    });
+  });
+</script>
+</body>
+</html>
+
+
+

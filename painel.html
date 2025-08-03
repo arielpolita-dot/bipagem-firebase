@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Painel de Bipagens</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+  <style>
+    body {
+      font-family: 'Courier New', Courier, monospace;
+      background: #f8f8f8;
+      padding: 20px;
+      margin: 0;
+    }
+
+    .menu {
+      background-color: #333;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px;
+    }
+
+    .menu a {
+      color: white;
+      text-decoration: none;
+      font-weight: bold;
+      padding: 8px 12px;
+      background: #444;
+      border-radius: 4px;
+    }
+
+    h1 {
+      font-family: sans-serif;
+      color: #222;
+      margin: 20px 0 10px 0;
+      text-align: center;
+    }
+
+    .card-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 15px;
+      margin-top: 20px;
+    }
+
+    .card {
+      font-family: 'Courier New', Courier, monospace;
+      border: 2px solid #000;
+      border-radius: 8px;
+      padding: 16px;
+      width: 100%;
+      max-width: 280px;
+      box-shadow: 2px 2px 0 #000;
+      color: #000;
+      box-sizing: border-box;
+    }
+
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 1.1rem;
+      font-weight: bold;
+    }
+
+    .card p {
+      margin: 4px 0;
+      font-size: 0.95rem;
+    }
+
+    @media (min-width: 600px) {
+      .card {
+        flex: 1 1 calc(33.333% - 30px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="menu">
+  <a href="index.html?v=1">📝 Bipagem</a>
+  <a href="relatorio.html?v=1">📄 Relatório</a>
+  <a href="painel.html?v=1">📊 Painel</a>
+  <a href="validador.html?v=1">🧾 Validador</a>
+  <a href="planilhaapoio.html?v=1">📤 Apoio</a>
+</div>
+
+
+  <h1>Painel de Bipagens - Tempo Real</h1>
+
+  <div id="conferentes" class="card-grid"></div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCry2u9hkIsARmZyDKqVr7Q5oQhFEJHf8I",
+      authDomain: "auditoriadeat.firebaseapp.com",
+      databaseURL: "https://auditoriadeat-default-rtdb.firebaseio.com",
+      projectId: "auditoriadeat",
+      storageBucket: "auditoriadeat.appspot.com",
+      messagingSenderId: "39876352514",
+      appId: "1:39876352514:web:b87a3a52f636fe1c19a51b"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const hoje = new Date().toISOString().slice(0, 10);
+    const conferentesDiv = document.getElementById("conferentes");
+
+    function renderCardsConferentes(container, dados) {
+      container.innerHTML = "";
+
+      const cores = [
+        "#FDF2E9", "#E8F8F5", "#FEF9E7", "#EBF5FB",
+        "#F9EBEA", "#EAF2F8", "#F4ECF7", "#FDEBD0",
+        "#D5F5E3", "#FCF3CF"
+      ];
+      const motoristaCorMap = {};
+      let corIndex = 0;
+
+      Object.entries(dados).forEach(([chave, info]) => {
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const motoristaKey = info.motorista;
+        if (!motoristaCorMap[motoristaKey]) {
+          motoristaCorMap[motoristaKey] = cores[corIndex % cores.length];
+          corIndex++;
+        }
+        card.style.backgroundColor = motoristaCorMap[motoristaKey];
+
+        let clustersHTML = "";
+        Object.entries(info.clusters).forEach(([cluster, qtd]) => {
+          clustersHTML += `<p>📍 ${cluster}: ${qtd}</p>`;
+        });
+
+        card.innerHTML = `
+          <h3>🚗 ${info.motorista}</h3>
+          <p>✉️ Qtd: ${info.total}</p>
+          ${clustersHTML}
+          <p>⏰ Início: ${info.horarioInicio || '-'}</p>
+          <p>⏱️ Fim: ${info.horarioFim || '-'}</p>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function formatHora(dataISO) {
+      try {
+        const d = new Date(dataISO);
+        return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      } catch {
+        return "-";
+      }
+    }
+
+    db.ref("bipagens").on("value", snapshot => {
+      const conferentes = {};
+
+      snapshot.forEach(child => {
+        const val = child.val();
+        if (val.dataDia !== hoje) return;
+
+        let motorista = (val.driverName || "").trim();
+        if (motorista === "" || motorista.toLowerCase() === "sem motorista" || motorista === "---") {
+          motorista = "Sem motorista";
+        }
+
+        const chave = motorista;
+        const cluster = val.cluster || "Sem cluster";
+        const hora = val.dataHora || "";
+
+        if (!conferentes[chave]) {
+          conferentes[chave] = {
+            total: 0,
+            clusters: {},
+            horarioInicio: hora,
+            horarioFim: hora,
+            motorista
+          };
+        }
+
+        conferentes[chave].total++;
+        conferentes[chave].clusters[cluster] = (conferentes[chave].clusters[cluster] || 0) + 1;
+
+        if (hora < conferentes[chave].horarioInicio) conferentes[chave].horarioInicio = hora;
+        if (hora > conferentes[chave].horarioFim) conferentes[chave].horarioFim = hora;
+      });
+
+      Object.values(conferentes).forEach(c => {
+        c.horarioInicio = formatHora(c.horarioInicio);
+        c.horarioFim = formatHora(c.horarioFim);
+      });
+
+      renderCardsConferentes(conferentesDiv, conferentes);
+    });
+  </script>
+</body>
+</html>

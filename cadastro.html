@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Cadastro de Cidades e Clusters</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      background: #f4f4f4;
+    }
+    h1 {
+      text-align: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: white;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 8px;
+      text-align: left;
+    }
+    th {
+      background-color: #ddd;
+    }
+    tr:nth-child(even) {
+      background-color: #f9f9f9;
+    }
+    td[contenteditable="true"] {
+      background-color: #fffde7;
+    }
+    button {
+      margin: 10px 5px;
+      padding: 8px 14px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn-remover {
+      color: red;
+      font-weight: bold;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Cadastro de Cidades e Clusters</h1>
+
+  <table id="cadastroTable">
+    <thead>
+      <tr>
+        <th>Cluster</th>
+        <th>Cidade Correspondente</th>
+        <th>Ação</th>
+      </tr>
+    </thead>
+    <tbody>
+      <!-- Conteúdo renderizado dinamicamente -->
+    </tbody>
+  </table>
+
+  <button onclick="incluirNovaLinha()">➕ Incluir Nova Cidade</button>
+  <button onclick="salvarFirebase()">💾 Salvar no Firebase</button>
+
+  <script>
+    // 🔌 Conexão com o Firebase
+    const firebaseConfig = {
+      apiKey: "AIzaSyCry2u9hkIsARmZyDKqVr7Q5oQhFEJHf8I",
+      authDomain: "auditoriadeat.firebaseapp.com",
+      databaseURL: "https://auditoriadeat-default-rtdb.firebaseio.com",
+      projectId: "auditoriadeat",
+      storageBucket: "auditoriadeat.appspot.com",
+      messagingSenderId: "39876352514",
+      appId: "1:39876352514:web:b87a3a52f636fe1c19a51b"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const tabela = document.querySelector("#cadastroTable tbody");
+    let dados = []; // carregados do Firebase
+
+    function renderizarTabela() {
+      tabela.innerHTML = "";
+      dados.forEach((item, i) => {
+        const linha = document.createElement("tr");
+        linha.innerHTML = `
+          <td contenteditable="true">${item.cluster}</td>
+          <td contenteditable="true">${item.cidade}</td>
+          <td><span class="btn-remover" onclick="removerLinha(${i})">❌</span></td>
+        `;
+        tabela.appendChild(linha);
+      });
+    }
+
+    function incluirNovaLinha() {
+      dados.push({ cluster: "", cidade: "" });
+      renderizarTabela();
+    }
+
+    function removerLinha(index) {
+      if (confirm("Deseja realmente remover esta cidade?")) {
+        dados.splice(index, 1);
+        renderizarTabela();
+      }
+    }
+    async function salvarFirebase() {
+      const linhas = document.querySelectorAll("#cadastroTable tbody tr");
+      const novosDados = [];
+
+      linhas.forEach(linha => {
+        const cols = linha.querySelectorAll("td");
+        const cluster = cols[0].textContent.trim();
+        const cidade = cols[1].textContent.trim();
+
+        if (cluster && cidade) {
+          novosDados.push({ cluster, cidade });
+        }
+      });
+
+      try {
+        await db.ref("cadastroClusters").set(novosDados);
+        alert("✅ Cadastro salvo com sucesso no Firebase!");
+      } catch (error) {
+        console.error("Erro ao salvar:", error);
+        alert("❌ Erro ao salvar no Firebase.");
+      }
+    }
+
+    async function carregarDadosFirebase() {
+      try {
+        const snapshot = await db.ref("cadastroClusters").once("value");
+        const resultado = snapshot.val();
+        if (resultado) {
+          dados = resultado;
+        } else {
+          dados = []; // inicia vazio se não tiver dados
+        }
+        renderizarTabela();
+      } catch (error) {
+        console.error("Erro ao carregar dados:", error);
+        alert("❌ Erro ao carregar dados do Firebase.");
+      }
+    }
+
+    carregarDadosFirebase();
+  </script>
+
+</body>
+</html>
+
+

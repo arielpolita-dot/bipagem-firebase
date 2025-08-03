@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Validador de Planilha Shopee</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f2f2f2; margin: 0; padding: 0; }
+    .main-content { padding: 20px; }
+    .menu { background-color: #333; display: flex; justify-content: center; gap: 10px; padding: 10px; }
+    .menu a { color: white; text-decoration: none; font-weight: bold; background-color: #555; padding: 10px; border-radius: 5px; }
+    h1 { text-align: center; color: #333; margin-top: 20px; }
+    .upload-area { background: #fff; border-radius: 10px; padding: 20px; margin: 20px 0; box-shadow: 0 0 10px #ccc; }
+    label { background-color: #0077cc; color: white; border: none; padding: 10px; display: inline-block; border-radius: 5px; cursor: pointer; }
+    input[type="file"] { display: none; }
+    #contador, #ultimoUpload { font-size: 18px; font-weight: bold; text-align: center; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 0 10px #ccc; table-layout: fixed; }
+    th, td { padding: 8px; border: 1px solid #ddd; text-align: left; font-size: 13px; vertical-align: top; word-break: break-word; }
+    th { background: #0077cc; color: white; position: sticky; top: 0; z-index: 1; }
+    .filtros input { width: 30%; padding: 8px; margin: 5px; font-size: 16px; }
+  </style>
+</head>
+<body>
+<div class="main-content">
+  <div class="menu">
+    <a href="index.html?v=1">📝 Bipagem</a>
+    <a href="relatorio.html?v=1">📄 Relatório</a>
+    <a href="painel.html?v=1">📊 Painel</a>
+    <a href="validador.html?v=1">🧾 Validador</a>
+    <a href="planilhaapoio.html?v=1">📤 Apoio</a>
+  </div>
+
+  <h1>📦 Validador Shopee - Upload Diário</h1>
+
+  <div class="upload-area">
+    <label for="fileInput">📂 Escolher Ficheiro</label>
+    <input type="file" id="fileInput" accept=".xlsx,.csv">
+    <div id="contador">0 BRs carregadas</div>
+    <div id="ultimoUpload">Último upload: --</div>
+  </div>
+
+  <div style="text-align: center; margin-bottom: 10px;">
+    <button onclick="copiarBRs()" style="padding: 10px 20px; font-size: 15px; background-color: #0077cc; color: white; border: none; border-radius: 5px; cursor: pointer;">
+      📋 Copiar BRs
+    </button>
+  </div>
+
+  <div class="filtros" style="text-align: center;">
+    <input type="text" id="filtroAT" placeholder="Filtrar por AT (Task ID)">
+    <input type="text" id="filtroBR" placeholder="Filtrar por BR">
+    <input type="text" id="filtroMotorista" placeholder="Filtrar por Motorista">
+  </div>
+
+  <table id="tabela">
+    <thead>
+      <tr>
+        <th>Task ID</th>
+        <th>BR</th>
+        <th>Cluster</th>
+        <th>Cidade</th>
+        <th>Bairro</th>
+        <th>Driver Name</th>
+        <th>CEP</th>
+        <th>Endereço</th>
+        <th>Telefone</th>
+      </tr>
+    </thead>
+    <tbody id="corpoTabela"></tbody>
+  </table>
+</div>
+<script>
+  // Firebase config
+  const firebaseConfig = {
+    apiKey: "AIzaSyCry2u9hkIsARmZyDKqVr7Q5oQhFEJHf8I",
+    authDomain: "auditoriadeat.firebaseapp.com",
+    databaseURL: "https://auditoriadeat-default-rtdb.firebaseio.com",
+    projectId: "auditoriadeat",
+    storageBucket: "auditoriadeat.appspot.com",
+    messagingSenderId: "39876352514",
+    appId: "1:39876352514:web:b87a3a52f636fe1c19a51b"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  const hoje = new Date().toISOString().split("T")[0];
+  const pathPrincipal = `planilhasShopee/${hoje}`;
+
+  // Filtros em tempo real
+  document.getElementById("filtroAT").addEventListener("input", filtrarTabela);
+  document.getElementById("filtroBR").addEventListener("input", filtrarTabela);
+  document.getElementById("filtroMotorista").addEventListener("input", filtrarTabela);
+
+  function filtrarTabela() {
+    if (!window.__dadosOriginal) return;
+    renderizarTabela(window.__dadosOriginal);
+    aplicarApoioPorBR();
+  }
+
+  document.getElementById("fileInput").addEventListener("change", async function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async function (e) {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: "array" });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+
+      // Mapeamento original do seu código
+      const camposEsperados = {
+        taskId: ["Task ID", "task id"],
+        br: ["SPX tracking num", "Tracking Number", "BR"],
+        cluster: ["Cluster"],
+        cidade: ["City", "Cidade"],
+        bairro: ["Neighborhood", "Bairro"],
+        driver: ["Driver name", "Driver", "driverName", "Motorista"],
+        driverName: ["Driver name", "Driver", "driverName", "Motorista"],
+        telefone: ["Telefone", "Phone", "Driver Phone", "Buyer Phone", "driverPhone"]
+      };
+      function mapearCampos(linha) {
+        const resultado = {};
+        for (const [campo, aliases] of Object.entries(camposEsperados)) {
+          const achado = aliases.find(alias => Object.keys(linha).some(col => col.trim().toLowerCase() === alias.toLowerCase()));
+          resultado[campo] = achado ? linha[achado]?.toString().trim() : "";
+        }
+        return resultado;
+      }
+
+      let registros = jsonData.map(mapearCampos).filter(obj => obj.br);
+
+      // Fallback para IA se não achar nenhum BR
+      if (registros.length === 0) {
+        alert("⚠️ Mapeamento automático falhou. A IA será acionada...");
+        try {
+          const response = await fetch("https://validador-gpt-api.onrender.com/mapear-gpt", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ linhas: jsonData })
+          });
+          const result = await response.json();
+          if (Array.isArray(result) && result.length > 0) {
+            registros = result.map(obj => ({
+              taskId: obj.taskId || "",
+              br: obj.br || "",
+              cluster: obj.cluster || "",
+              cidade: obj.cidade || "",
+              bairro: obj.bairro || "",
+              driver: obj.driver || obj.driverName || "",
+              driverName: obj.driver || obj.driverName || "",
+              telefone: obj.telefone || ""
+            })).filter(obj => obj.br);
+          } else {
+            throw new Error("IA não retornou dados válidos");
+          }
+        } catch (e) {
+          alert("❌ Erro ao mapear com IA: " + e.message + ". Os dados serão carregados conforme o arquivo original.");
+          registros = jsonData.map(mapearCampos);
+        }
+      }
+
+      const agora = new Date();
+      const dadosParaSalvar = {};
+      registros.forEach((item, i) => dadosParaSalvar[i] = item);
+      dadosParaSalvar.meta = {
+        dataUpload: agora.toLocaleDateString(),
+        horaUpload: agora.toLocaleTimeString()
+      };
+
+      await db.ref(pathPrincipal).set(dadosParaSalvar);
+      alert("✅ Upload realizado com sucesso!");
+      window.__dadosOriginal = registros;
+      renderizarTabela(registros);
+      aplicarApoioPorBR();
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  function renderizarTabela(dados) {
+    const corpoTabela = document.getElementById("corpoTabela");
+    corpoTabela.innerHTML = "";
+    const termoAT = document.getElementById("filtroAT").value.trim().toLowerCase();
+    const termoBR = document.getElementById("filtroBR").value.trim().toLowerCase();
+    const termoMotorista = document.getElementById("filtroMotorista").value.trim().toLowerCase();
+    const dadosFiltrados = dados.filter(d => {
+      const matchAT = !termoAT || (d.taskId || '').toLowerCase().includes(termoAT);
+      const matchBR = !termoBR || (d.br || '').toLowerCase().includes(termoBR);
+      const motorista = d.driver || d.driverName || '';
+      const matchDriver = !termoMotorista || motorista.toLowerCase().includes(termoMotorista);
+      return matchAT && matchBR && matchDriver;
+    });
+    dadosFiltrados.forEach(item => {
+      const telefone = item.telefone || item.driverPhone || item.phone || "";
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${item.taskId || ""}</td>
+        <td>${item.br || ""}</td>
+        <td>${item.cluster || ""}</td>
+        <td>${item.cidade || ""}</td>
+        <td>${item.bairro || ""}</td>
+        <td>${item.driver || item.driverName || ""}</td>
+        <td>${item.cep || ""}</td>
+        <td>${item.endereco || ""}</td>
+        <td>${telefone}</td>`;
+      corpoTabela.appendChild(tr);
+    });
+    contador.textContent = `${dadosFiltrados.length} BRs carregadas`;
+  }
+
+  async function buscarEnderecoPorCEP(cep) {
+    cep = cep.replace(/\D/g, '');
+    if (!cep || cep.length < 8) return null;
+    try {
+      const resp1 = await fetch(`https://buscacepinter.correios.com.br/app/endereco/carrega-cep-endereco.php?cep=${cep}`);
+      const json1 = await resp1.json();
+      if (json1?.dados?.length > 0) {
+        return { bairro: json1.dados[0].bairro || "", cidade: json1.dados[0].localidade || "" };
+      }
+    } catch {}
+    try {
+      const resp2 = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+      const json2 = await resp2.json();
+      if (!json2?.erro) {
+        return { bairro: json2.bairro || "", cidade: json2.localidade || "" };
+      }
+    } catch {}
+    return null;
+  }
+
+  async function aplicarApoioPorBR() {
+    const apoioSnap = await db.ref(`apoioPorBR/${hoje}`).once("value");
+    if (!apoioSnap.exists()) return;
+    const apoio = apoioSnap.val();
+    const linhas = document.querySelectorAll("#corpoTabela tr");
+    linhas.forEach(linha => {
+      const celulas = linha.querySelectorAll("td");
+      const br = (celulas[1]?.textContent || "").trim().toUpperCase();
+      const dados = apoio[br];
+      if (!dados) return;
+
+      const driverAtual = celulas[5]?.textContent.trim();
+      const cep = dados.cep?.toString() || "";
+      const endereco = dados.endereco || "";
+      const telefone = dados.telefone || dados.driverPhone || dados.phone || "";
+      const nomeMotorista = dados.driverName || dados.nome || "";
+
+      if ((!driverAtual || driverAtual === "undefined") && nomeMotorista) {
+        celulas[5].textContent = nomeMotorista;
+        celulas[5].style.color = "blue";
+      }
+      if (cep) {
+        celulas[6].textContent = cep;
+        celulas[6].style.color = "blue";
+      }
+      if (endereco) {
+        celulas[7].textContent = endereco;
+        celulas[7].style.color = "blue";
+      }
+      if (telefone) {
+        celulas[8].textContent = telefone;
+        celulas[8].style.color = "blue";
+      }
+      if (cep && (!celulas[4].textContent.trim() || !celulas[3].textContent.trim())) {
+        buscarEnderecoPorCEP(cep).then(info => {
+          if (info) {
+            if (!celulas[4].textContent.trim() && info.bairro) {
+              celulas[4].textContent = info.bairro;
+              celulas[4].style.color = "blue";
+            }
+            if (!celulas[3].textContent.trim() && info.cidade) {
+              celulas[3].textContent = info.cidade;
+              celulas[3].style.color = "blue";
+            }
+          }
+        });
+      }
+    });
+  }
+
+  function copiarBRs() {
+    const linhas = document.querySelectorAll("#corpoTabela tr");
+    const brs = [];
+    linhas.forEach(linha => {
+      const br = linha.children[1]?.textContent.trim();
+      if (br) brs.push(br);
+    });
+    const texto = brs.join('\n');
+    navigator.clipboard.writeText(texto).then(() => {
+      alert("✅ BRs copiadas com sucesso para a área de transferência!");
+    }).catch(() => {
+      alert("❌ Erro ao copiar BRs.");
+    });
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    db.ref(pathPrincipal).once("value").then(snapshot => {
+      if (snapshot.exists()) {
+        const dados = snapshot.val();
+        const registros = Object.values(dados).filter(v => typeof v === 'object' && v.br);
+        window.__dadosOriginal = registros;
+        renderizarTabela(registros);
+        aplicarApoioPorBR();
+        if (dados.meta) {
+          ultimoUpload.textContent = `Último upload: ${dados.meta.dataUpload} às ${dados.meta.horaUpload}`;
+        }
+      }
+    });
+  });
+</script>
+</body>
+</html>
+
+
